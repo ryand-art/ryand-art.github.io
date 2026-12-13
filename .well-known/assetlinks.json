@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.ryand_art.surfstrong",
+        "sha256_cert_fingerprints": ["D5:71:DC:68:71:C0:E3:33:36:66:C0:5D:20:66:B2:B3:EE:C6:0A:6B:FD:47:12:B9:9F:BA:33:45:B8:6A:18:8A"]
+      }
+    }]
