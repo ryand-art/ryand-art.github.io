@@ -97,7 +97,7 @@ h2{font-size:clamp(26px,8vh,46px)}
       <div class="row"><button class="btn" id="bPlay">DRIVE</button><button class="btn alt" id="bNew">START OVER</button></div>
       <button class="inst" id="bInstall" hidden>ADD TO HOME SCREEN</button>
       <div class="keys" id="keys"></div>
-      <div class="ver">v1 · first build</div>
+      <div class="ver">v2 · quieter motor, real voice</div>
     </div></div>
 
     <div class="ov" id="ovIOS"><div class="card">
@@ -421,6 +421,7 @@ const SPB=60/122/4;
 const CHORDS=[[220,261.63,329.63],[174.61,220,261.63],[261.63,329.63,392],[196,246.94,293.66]];
 const ROOTS=[110,87.31,130.81,98];
 function initAudio(){
+  primeVoice();
   if(AC){if(AC.state==='suspended')AC.resume();return}
   try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   master=AC.createGain();master.gain.value=muted?0:.8;master.connect(AC.destination);
@@ -468,18 +469,25 @@ const sfx={
   pass(){AC&&blip(sfxG,'triangle',880,1320,AC.currentTime,.08,.06)},
   tick(){AC&&blip(sfxG,'square',1200,0,AC.currentTime,.05,.06)}
 };
-// Jerson-style Spanish callouts, kept rare except crashes
-const SAY={go:['¡Vamos!','¡A la ruta!','¡Dale, dale!'],check:['¡Eso!','¡Muy bien!','¡Sigue!'],crash:['¡Ay, caramba!','¡Híjole!','¡Cuidado!','¡Por poco!'],
-  trick:['¡Qué chivo!','¡Tremendo!','¡Olé!'],hurry:['¡Apúrate!'],done:['¡Lo lograste!','¡Campeón!'],over:['¡Se acabó!']};
-let esVoice=null,trickTalk=6;
-function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/^es/i.test(x.lang));esVoice=v.find(x=>/es[-_](MX|US|419|SV)/i.test(x.lang))||v[0]||null}catch(e){}}
-try{pickVoice();speechSynthesis.addEventListener('voiceschanged',pickVoice)}catch(e){}
+// Spanish callouts: the same recorded voice clips as the surf game, kept rare except crashes
+const SAY={go:['¡Vamos!','¡Dale, dale!'],check:['¡Eso!','¡Muy bien!','¡Sigue!'],crash:['¡Ay, caramba!','¡Híjole!','¡Por poco!','Whoa, amigo!','¡Casi!'],
+  trick:['¡Qué chivo!','¡Tremendo!','¡Olé!','¡Increíble!'],hurry:['¡Apúrate!','¡No te rindas!'],done:['¡Lo lograste!','¡Campeón!'],over:['¡Se acabó!']};
+const CLIP={'¡Olé!':1,'¡Muy bien!':2,'¡Qué chivo!':3,'¡Eso!':4,'¡Tremendo!':6,'¡Increíble!':7,'¡Dale, dale!':10,'¡Sigue!':11,'¡Ay, caramba!':12,'¡Híjole!':13,
+  '¡Casi!':14,'¡Por poco!':15,'Whoa, amigo!':16,'¡Apúrate!':20,'¡Vamos!':21,'¡Se acabó!':24,'¡No te rindas!':25,'¡Lo lograste!':26,'¡Campeón!':27};
+const VOICE_URL='https://surf-strong-with-jerson-b71b6a09.base44.app/voice/';
+const clipEl={};let voiceNow=null,voicePrimed=false,trickTalk=6;
+for(const k in CLIP){const el=new Audio();el.preload='auto';el.src=VOICE_URL+String(CLIP[k]).padStart(2,'0')+'.wav';clipEl[k]=el}
+function primeVoice(){ // phones only allow audio after a tap, so unlock every clip on the first one
+  if(voicePrimed)return;voicePrimed=true;
+  for(const k in clipEl){const el=clipEl[k];el.muted=true;const p=el.play();if(p&&p.then)p.then(()=>{el.pause();el.currentTime=0;el.muted=false}).catch(()=>{el.muted=false})}
+}
 function say(kind){
   if(kind==='trick'){if(--trickTalk>0)return;trickTalk=6+Math.floor(Math.random()*5)}
   const L=SAY[kind],txt=L[Math.floor(Math.random()*L.length)];
   callout={t:txt,life:1.4};
   if(muted)return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='es-MX';if(esVoice)u.voice=esVoice;u.rate=1.08;u.pitch=.9;speechSynthesis.speak(u)}catch(e){}
+  const el=clipEl[txt];if(!el)return;
+  try{if(voiceNow&&voiceNow!==el){voiceNow.pause();voiceNow.currentTime=0}el.currentTime=0;el.volume=1;const p=el.play();if(p&&p.catch)p.catch(()=>{});voiceNow=el}catch(e){}
 }
 
 // ---------- flow ----------
@@ -519,7 +527,7 @@ $('bRetry').onclick=()=>{score=0;nitro=50;openStory()};
 $('bMenu').onclick=goMenu;$('bMenu2').onclick=goMenu;$('bQuit').onclick=goMenu;$('bIOSok').onclick=goMenu;
 $('bResume').onclick=()=>{mode='play';show('');document.body.classList.add('inplay')};
 $('bPause').onclick=()=>{if(mode==='play'){mode='paused';show('ovPause')}};
-function setMute(m){muted=m;store.set('mute',m);if(master)master.gain.value=m?0:.8;$('bMute').style.opacity=m?.45:1;if(m)try{speechSynthesis.cancel()}catch(e){}}
+function setMute(m){muted=m;store.set('mute',m);if(master)master.gain.value=m?0:.8;$('bMute').style.opacity=m?.45:1;if(m&&voiceNow)try{voiceNow.pause()}catch(e){}}
 $('bMute').onclick=()=>setMute(!muted);setMute(muted);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'){mode='paused';show('ovPause')}});
 
@@ -637,7 +645,7 @@ function update(dt){
   // parallax
   skyOff+=pSeg.curve*sp*dt*.02;hillOff+=pSeg.curve*sp*dt*.04;
   if(wobble>0)wobble-=dt;if(shake>0)shake-=dt;
-  if(AC&&engG){eng.frequency.setTargetAtTime(45+sp*120+(boostT>0?40:0),AC.currentTime,.05);engG.gain.setTargetAtTime(muted?0:.05+sp*.06,AC.currentTime,.1)}
+  if(AC&&engG){eng.frequency.setTargetAtTime(45+sp*120+(boostT>0?40:0),AC.currentTime,.05);engG.gain.setTargetAtTime(muted?0:.025+sp*.03,AC.currentTime,.1)}
 }
 function attract(dt){
   if(!segments.length){level=Math.min(unlocked,TRACKS.length-1);buildTrack()}
