@@ -72,6 +72,18 @@ h2{font-size:clamp(26px,8vh,46px)}
 #hb{position:absolute;top:10px;right:12px;display:flex;gap:8px;z-index:4}
 #hb button{width:40px;height:40px;border-radius:50%;border:2px solid var(--pink);background:#0d0221cc;color:var(--lime);font:700 18px Teko,sans-serif;cursor:pointer}
 @media (max-height:430px){.menu .keys{display:none}}
+#hsForm{display:flex;flex-direction:column;align-items:center;gap:8px;margin:6px 0 4px}
+#hsForm[hidden]{display:none}
+.hsNew{font:700 clamp(20px,5vh,28px)/1 Teko,sans-serif;letter-spacing:2px;color:var(--lime);text-shadow:0 0 12px #a6ff3a88}
+#hsName{font:600 18px Outfit,sans-serif;padding:8px 14px;border-radius:12px;border:2px solid var(--cyan);background:#0d0221;color:#fff;width:min(260px,70vw);text-align:center}
+#hsName:focus{outline:3px solid var(--yel);outline-offset:2px}
+.hsl{list-style:none;margin:8px auto 10px;padding:0;min-width:min(440px,80vw);text-align:left}
+.hsl li{display:grid;grid-template-columns:2.2em 1fr auto;gap:10px;align-items:baseline;padding:4px 10px;border-bottom:1px solid #ffffff18;font:600 clamp(14px,3.4vh,17px) Outfit,sans-serif}
+.hsl li b{font:700 clamp(18px,4.4vh,24px)/1 Teko,sans-serif;color:var(--pink)}
+.hsl li span{color:var(--yel);font:700 clamp(18px,4.4vh,24px)/1 Teko,sans-serif}
+.hsl li small{grid-column:2/4;color:#fff9;font-size:12px;margin-top:-2px}
+.hsl li.me{background:#a6ff3a22;border-radius:8px}
+.hsl .empty{display:block;text-align:center;color:#fffb}
 #rot{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0d0221;text-align:center;padding:24px}
 #rot b{font:400 34px 'Permanent Marker',cursive;color:var(--pink);text-shadow:0 0 14px #ff2e9399}
 #rot span{font-size:17px;color:#fffc}
@@ -95,9 +107,10 @@ h2{font-size:clamp(26px,8vh,46px)}
       <div class="tag">CENTRAL AMERICA ROAD RALLY</div>
       <div class="chip" id="mnNext"></div>
       <div class="row"><button class="btn" id="bPlay">DRIVE</button><button class="btn alt" id="bNew">START OVER</button></div>
+      <button class="inst" id="bBoard">HIGH SCORES</button>
       <button class="inst" id="bInstall" hidden>ADD TO HOME SCREEN</button>
       <div class="keys" id="keys"></div>
-      <div class="ver">v3 · race car, clearer obstacles</div>
+      <div class="ver">v4 · high scores</div>
     </div></div>
 
     <div class="ov" id="ovIOS"><div class="card">
@@ -121,10 +134,21 @@ h2{font-size:clamp(26px,8vh,46px)}
     </div></div>
 
     <div class="ov" id="ovOver"><div class="card">
-      <h2>TIME'S UP</h2>
+      <h2 id="ovTitle">TIME'S UP</h2>
       <p id="ovWhy">The clock ran out before the next checkpoint.</p>
       <div class="big" id="ovScore"></div>
+      <form id="hsForm" hidden autocomplete="off">
+        <div class="hsNew">NEW HIGH SCORE! #<span id="hsRank"></span></div>
+        <input id="hsName" maxlength="12" placeholder="Your name" aria-label="Your name for the high score table">
+        <button class="btn" id="hsSave" type="submit">SAVE SCORE</button>
+      </form>
       <div class="row"><button class="btn" id="bRetry">TRY AGAIN</button><button class="btn alt" id="bMenu">MENU</button></div>
+    </div></div>
+
+    <div class="ov" id="ovBoard"><div class="card">
+      <h2>HIGH SCORES</h2>
+      <ol class="hsl" id="hsList"></ol>
+      <button class="btn" id="bBoardClose">BACK</button>
     </div></div>
 
     <div class="ov" id="ovPause"><div class="card">
@@ -495,7 +519,7 @@ function say(kind){
 }
 
 // ---------- flow ----------
-const OVS=['ovMenu','ovStory','ovDone','ovOver','ovPause','ovIOS'];
+const OVS=['ovMenu','ovStory','ovDone','ovOver','ovPause','ovIOS','ovBoard'];
 function show(id){OVS.forEach(o=>$(o).classList.toggle('on',o===id))}
 function refreshMenu(){
   const L=TRACKS[Math.min(unlocked,TRACKS.length-1)];
@@ -521,14 +545,44 @@ function finishLevel(){
   $('dnBonus').textContent=`${T.name} done. Time bonus +${tb.toLocaleString()} · ${passed} cars passed · ${nearMiss} near misses`;
   $('dnScore').textContent=score.toLocaleString();show('ovDone');document.body.classList.remove('inplay');say('done');
 }
-function gameOver(){mode='over';saveBest();$('ovScore').textContent=score.toLocaleString();show('ovOver');document.body.classList.remove('inplay');say('over')}
+// ---------- high scores (top 10, saved on this device) ----------
+let scores=store.get('scores',[]),runSaved=false,lastSaved=-1,boardBack='ovMenu';
+const qualifies=sc=>sc>0&&!runSaved&&(scores.length<10||sc>scores[scores.length-1].score);
+const rankOf=sc=>{const r=scores.findIndex(x=>sc>x.score);return r<0?scores.length+1:r+1};
+function endRun(title,why){
+  mode='over';saveBest();document.body.classList.remove('inplay');
+  $('ovTitle').textContent=title;$('ovWhy').textContent=why;$('ovScore').textContent=score.toLocaleString();
+  const q=qualifies(score);$('hsForm').hidden=!q;
+  if(q){$('hsRank').textContent=rankOf(score);$('hsName').value=store.get('name','')}
+  show('ovOver');
+}
+function gameOver(){endRun("TIME'S UP",'The clock ran out before the next checkpoint.');say('over')}
+function quitRun(){if(qualifies(score))endRun('RUN OVER','You ended your run on '+T.name+'.');else goMenu()}
+function renderBoard(){
+  const ol=$('hsList');ol.textContent='';
+  if(!scores.length){const li=document.createElement('li');li.className='empty';li.textContent='No scores yet. Go set one!';ol.appendChild(li);return}
+  scores.forEach((x,i)=>{const li=document.createElement('li');if(i===lastSaved)li.className='me';
+    const b=document.createElement('b');b.textContent=i+1;const n=document.createElement('div');n.textContent=x.name;
+    const sp=document.createElement('span');sp.textContent=x.score.toLocaleString();const sm=document.createElement('small');sm.textContent=x.road||'';
+    li.append(b,n,sp,sm);ol.appendChild(li)});
+}
+function openBoard(back){boardBack=back;renderBoard();show('ovBoard')}
+$('hsForm').addEventListener('submit',e=>{
+  e.preventDefault();if(!qualifies(score))return;
+  const name=($('hsName').value||'').replace(/[^\p{L}\p{N} ._'-]/gu,'').trim().slice(0,12)||'PLAYER';store.set('name',name);
+  const entry={name,score,road:T.name+(lap?' · lap '+(lap+1):''),d:Date.now()};
+  scores.push(entry);scores.sort((a,b)=>b.score-a.score);scores=scores.slice(0,10);store.set('scores',scores);
+  lastSaved=scores.indexOf(entry);runSaved=true;$('hsName').blur();openBoard('ovOver');$('hsForm').hidden=true;
+});
+$('bBoard').onclick=()=>{lastSaved=-1;openBoard('ovMenu')};
+$('bBoardClose').onclick=()=>{if(boardBack==='ovMenu')goMenu();else show(boardBack)};
 function saveBest(){if(score>best){best=score;store.set('best',best)}}
-$('bPlay').onclick=()=>{initAudio();level=Math.min(unlocked,TRACKS.length-1);lap=unlocked>=TRACKS.length?1:0;score=0;nitro=50;openStory()};
-$('bNew').onclick=()=>{initAudio();unlocked=0;store.set('lvl',0);level=0;lap=0;score=0;nitro=50;openStory()};
+$('bPlay').onclick=()=>{initAudio();runSaved=false;level=Math.min(unlocked,TRACKS.length-1);lap=unlocked>=TRACKS.length?1:0;score=0;nitro=50;openStory()};
+$('bNew').onclick=()=>{initAudio();runSaved=false;unlocked=0;store.set('lvl',0);level=0;lap=0;score=0;nitro=50;openStory()};
 $('bGo').onclick=startDrive;
 $('bNext').onclick=()=>{level++;if(level>=TRACKS.length){level=0;lap++}openStory()};
-$('bRetry').onclick=()=>{score=0;nitro=50;openStory()};
-$('bMenu').onclick=goMenu;$('bMenu2').onclick=goMenu;$('bQuit').onclick=goMenu;$('bIOSok').onclick=goMenu;
+$('bRetry').onclick=()=>{runSaved=false;score=0;nitro=50;openStory()};
+$('bMenu').onclick=goMenu;$('bMenu2').onclick=quitRun;$('bQuit').onclick=quitRun;$('bIOSok').onclick=goMenu;
 $('bResume').onclick=()=>{mode='play';show('');document.body.classList.add('inplay')};
 $('bPause').onclick=()=>{if(mode==='play'){mode='paused';show('ovPause')}};
 function setMute(m){muted=m;store.set('mute',m);if(master)master.gain.value=m?0:.8;$('bMute').style.opacity=m?.45:1;if(m&&voiceNow)try{voiceNow.pause()}catch(e){}}
@@ -563,13 +617,14 @@ document.querySelectorAll('[data-act]').forEach(b=>{
 const KEYS={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'brake',KeyS:'brake'};
 const STK={Space:'hop',ArrowUp:'hop',KeyW:'hop',ShiftLeft:'nitro',ShiftRight:'nitro',KeyN:'nitro',KeyQ:'spinL',KeyE:'spinR',KeyF:'flip'};
 addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT')return;
   if(e.code==='KeyP'||e.code==='Escape'){if(mode==='play'){mode='paused';show('ovPause')}else if(mode==='paused')$('bResume').click();return}
   if(e.code==='KeyM'){setMute(!muted);return}
   if(e.code==='Enter'){const o=OVS.find(id=>$(id).classList.contains('on'));if(o){const b=$(o).querySelector('.btn');if(b){b.click();e.preventDefault()}}return}
   if(KEYS[e.code]){e.preventDefault();initAudio();act(KEYS[e.code],true);return}
   if(STK[e.code]){e.preventDefault();if(!e.repeat){initAudio();stunt(STK[e.code])}}
 });
-addEventListener('keyup',e=>{if(KEYS[e.code])act(KEYS[e.code],false)});
+addEventListener('keyup',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(KEYS[e.code])act(KEYS[e.code],false)});
 
 // ---------- update ----------
 function pop(text,col,y){pops.push({text,col,y:y||210,life:1.2})}
